@@ -1,0 +1,76 @@
+name: build-linux-arm64-cross
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["window-vm/**", ".github/workflows/build-linux-arm64-cross.yml"]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+            cmake clang libclang-dev pkg-config \
+            perl git ca-certificates
+
+      - name: CMake toolchain file
+        run: |
+          cat > aarch64-toolchain.cmake <<'EOF'
+          set(CMAKE_SYSTEM_NAME Linux)
+          set(CMAKE_SYSTEM_PROCESSOR aarch64)
+          set(CMAKE_C_COMPILER aarch64-linux-gnu-gcc)
+          set(CMAKE_CXX_COMPILER aarch64-linux-gnu-g++)
+          set(CMAKE_ASM_COMPILER aarch64-linux-gnu-gcc)
+          set(CMAKE_FIND_ROOT_PATH /usr/aarch64-linux-gnu)
+          set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+          set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+          set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+          EOF
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.99.0
+        with:
+          targets: aarch64-unknown-linux-gnu
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            window-vm/target
+          key: cargo-cross-${{ hashFiles('window-vm/Cargo.lock') }}
+          restore-keys: cargo-cross-
+
+      - name: Build window-vm (aarch64 cross)
+        working-directory: window-vm
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+          CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
+          AR_aarch64_unknown_linux_gnu: aarch64-linux-gnu-ar
+          CMAKE_TOOLCHAIN_FILE: ${{ github.workspace }}/aarch64-toolchain.cmake
+          BINDGEN_EXTRA_CLANG_ARGS: "--target=aarch64-linux-gnu --sysroot=/usr/aarch64-linux-gnu"
+        run: cargo build --release --bin window-vm --target aarch64-unknown-linux-gnu
+
+      - name: Stage release bundle
+        run: |
+          mkdir -p dist/window-vm-linux-arm64
+          cp window-vm/target/aarch64-unknown-linux-gnu/release/window-vm dist/window-vm-linux-arm64/
+          file dist/window-vm-linux-arm64/window-vm
+          cp -r window dist/window-vm-linux-arm64/
+          cp solve_service.py dist/window-vm-linux-arm64/
+          tar -czf window-vm-linux-arm64.tar.gz -C dist window-vm-linux-arm64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: window-vm-linux-arm64
+          path: window-vm-linux-arm64.tar.gz
+          retention-days: 30
