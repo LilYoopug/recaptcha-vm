@@ -1,0 +1,53 @@
+name: build-linux-arm64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["window-vm/**", ".github/workflows/build-linux-arm64.yml"]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake clang libclang-dev pkg-config \
+            perl golang-go git ca-certificates
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.99.0
+        with:
+          targets: aarch64-unknown-linux-gnu
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            window-vm/target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('window-vm/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build window-vm
+        working-directory: window-vm
+        run: cargo build --release --bin window-vm
+
+      - name: Stage release bundle
+        run: |
+          mkdir -p dist/window-vm-linux-arm64
+          cp window-vm/target/release/window-vm dist/window-vm-linux-arm64/
+          cp -r window dist/window-vm-linux-arm64/
+          cp solve_service.py dist/window-vm-linux-arm64/
+          tar -czf window-vm-linux-arm64.tar.gz -C dist window-vm-linux-arm64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: window-vm-linux-arm64
+          path: window-vm-linux-arm64.tar.gz
+          retention-days: 30
