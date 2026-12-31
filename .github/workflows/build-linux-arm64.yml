@@ -1,4 +1,4 @@
-name: build-linux-arm64
+name: Linux arm64 build
 
 on:
   workflow_dispatch:
@@ -12,15 +12,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install build deps
+      - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake clang libclang-dev pkg-config \
-            perl golang-go git ca-certificates
+            build-essential clang cmake curl perl pkg-config \
+            libclang-dev git ca-certificates
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-unknown-linux-gnu
 
@@ -31,17 +30,18 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             window-vm/target
-          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('window-vm/Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
+          key: cargo-arm-${{ hashFiles('window-vm/Cargo.lock') }}
+          restore-keys: cargo-arm-
 
       - name: Build window-vm
         working-directory: window-vm
         run: cargo build --release --bin window-vm
 
-      - name: Stage release bundle
+      - name: Package
         run: |
           mkdir -p dist/window-vm-linux-arm64
           cp window-vm/target/release/window-vm dist/window-vm-linux-arm64/
+          file dist/window-vm-linux-arm64/window-vm
           cp -r window dist/window-vm-linux-arm64/
           cp solve_service.py dist/window-vm-linux-arm64/
           tar -czf window-vm-linux-arm64.tar.gz -C dist window-vm-linux-arm64
