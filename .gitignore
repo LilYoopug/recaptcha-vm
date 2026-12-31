@@ -21,3 +21,6 @@ Desktop.ini
 
 # whisper bundles are >100MB (GitHub file limit) — keep local copies out of the repo
 models/faster-whisper-*/
+
+# but the Rust engine needs the embedded template at compile time
+!window-vm/src/reload_template.txt
